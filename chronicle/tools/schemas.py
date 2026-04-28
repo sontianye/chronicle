@@ -221,6 +221,78 @@ TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
             },
         },
     ),
+    ToolDefinition(
+        name="context_search",
+        description=(
+            "Full-text search over your working memory. Returns chunks whose "
+            "payload text matches the query expression. Uses FTS5 BM25 ranking. "
+            "Use this when you need to recall something you remember storing "
+            "but don't have the chunk_id (e.g. 'find all notes about caching')."
+        ),
+        parameters={
+            "query": {
+                "type": "string",
+                "description": (
+                    "FTS5 match expression. Plain words for AND-match, "
+                    "e.g. 'machine learning'. Use OR / NOT / phrase-quotes "
+                    "for advanced queries."
+                ),
+            },
+            "types": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Optional: restrict to these ChunkType values.",
+            },
+            "states": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Optional: filter by state. Default: ['live'].",
+            },
+            "limit": {
+                "type": "integer",
+                "description": "Max results to return. Default 20.",
+                "default": 20,
+            },
+        },
+        required=("query",),
+    ),
+    ToolDefinition(
+        name="context_set_importance",
+        description=(
+            "Adjust the importance score of one or more chunks. "
+            "importance=1.0 pins a chunk so it is never shed from the render budget. "
+            "importance=0.0 marks it expendable (first to fold under pressure). "
+            "Use this when you decide something is critical to keep — or safe to drop."
+        ),
+        parameters={
+            "chunk_ids": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "ULIDs of the chunks to update.",
+            },
+            "importance": {
+                "type": "number",
+                "description": "New importance value in [0.0, 1.0].",
+            },
+            "reason": {
+                "type": "string",
+                "description": "Optional reason for the audit log.",
+                "default": "",
+            },
+        },
+        required=("chunk_ids", "importance"),
+    ),
+    ToolDefinition(
+        name="context_metrics",
+        description=(
+            "Return runtime metrics for this context session: total tokens, "
+            "tokens by render layer, chunk counts by type/state, importance "
+            "percentiles, number of pinned chunks, and folded groups. "
+            "Use this to understand how much context budget you have left "
+            "and what is taking up the most space."
+        ),
+        parameters={},
+    ),
 )
 
 

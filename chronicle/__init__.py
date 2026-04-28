@@ -14,6 +14,7 @@ Quick start:
 """
 
 from .chunk import (
+    DEFAULT_IMPORTANCE,
     DEFAULT_ROLE,
     Chunk,
     ChunkInput,
@@ -21,6 +22,7 @@ from .chunk import (
     ChunkType,
     Role,
     estimate_tokens,
+    infer_importance,
     infer_role,
 )
 from .query import ContextQuery
@@ -29,7 +31,7 @@ from .store import ContextStore
 from .tools import anthropic_tools, openai_tools, run_tool
 from .ulid import generate_ulid
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Chunk",
@@ -38,12 +40,14 @@ __all__ = [
     "ChunkType",
     "ContextQuery",
     "ContextStore",
+    "DEFAULT_IMPORTANCE",
     "DEFAULT_ROLE",
     "RenderedLayer",
     "Role",
     "anthropic_tools",
     "estimate_tokens",
     "generate_ulid",
+    "infer_importance",
     "infer_role",
     "openai_tools",
     "render_layers",

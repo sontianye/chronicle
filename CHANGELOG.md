@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/) post-1.0.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-04-28
+
+Retrievability + importance system + runtime metrics. The three missing
+pieces that turn Chronicle from "write-only storage" into a genuine
+agent working-memory runtime.
+
+### Added
+- **Full-text search** (`ContextStore.search()`, `context_search` tool):
+  SQLite FTS5 (unicode61 tokeniser) over all payload fields. Zero extra
+  dependencies. BM25-ranked results. Filter by type / state / limit.
+  `MEMORY_RECALL` and `FINDING` chunks are now actually retrievable.
+- **Importance system** (`DEFAULT_IMPORTANCE`, `infer_importance`,
+  `store.set_importance()`, `store.pin()`, `context_set_importance` tool):
+  Every `ChunkType` gets a sensible importance baseline on append
+  (`SYSTEM_DIRECTIVE=1.0` pinned; `TOOL_RESULT=0.3` expendable).
+  Agent can call `context_set_importance` to escalate or de-escalate
+  any chunk at runtime. `_enforce_budget` in the renderer now uses
+  real importance scores instead of arbitrary turn order.
+- **Runtime metrics** (`store.metrics()`, `context_metrics` tool):
+  Snapshot of live tokens by render layer, chunk counts by type/state,
+  importance percentiles (p50/p90), pinned chunk count, folded groups,
+  current turn. Agent can call `context_metrics` before deciding to
+  fold/search/pin.
+- 24 new tests (64 total).
+
 ## [0.2.0] — 2026-04-28
 
 The agentic surface lands. The agent itself can now call inspect / dedup /

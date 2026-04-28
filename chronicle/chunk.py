@@ -174,6 +174,39 @@ def infer_role(chunk_type: ChunkType, override: Role | None = None) -> Role:
     return DEFAULT_ROLE.get(chunk_type, Role.USER)
 
 
+# ---------------------------------------------------------------------------
+# Conventions: default importance score per ChunkType.
+#
+# Scale: 0.0 = expendable, 0.5 = neutral, 1.0 = pinned (never shed).
+# These are starting baselines; callers can override with store.pin() /
+# store.set_importance().
+# ---------------------------------------------------------------------------
+
+DEFAULT_IMPORTANCE: dict[ChunkType, float] = {
+    ChunkType.SYSTEM_DIRECTIVE: 1.0,  # pinned: core persona / instructions
+    ChunkType.TOOL_SCHEMA: 0.9,  # near-pinned: required for tool calls
+    ChunkType.CONSTRAINT: 0.9,  # hard rules shouldn't be shed
+    ChunkType.SKILL_DEFINITION: 0.8,  # task-specific but important
+    ChunkType.MEMORY_RECALL: 0.7,  # recalled facts — valuable
+    ChunkType.FINDING: 0.7,  # agent-produced findings
+    ChunkType.TODO_STATE: 0.6,  # current task state
+    ChunkType.SUBAGENT_REPORT: 0.5,  # delegation results — neutral
+    ChunkType.COMPACTION_SUMMARY: 0.5,  # already compressed
+    ChunkType.FOLD_MARKER: 0.5,  # compressed range marker
+    ChunkType.USER_MESSAGE: 0.5,  # conversational — neutral
+    ChunkType.ASSISTANT_MESSAGE: 0.4,  # responses can be shed before inputs
+    ChunkType.TOOL_CALL: 0.4,
+    ChunkType.TOOL_RESULT: 0.3,  # results are context, lowest priority
+}
+
+
+def infer_importance(chunk_type: ChunkType, override: float | None = None) -> float:
+    """Return a default importance score for a chunk type, unless overridden."""
+    if override is not None:
+        return override
+    return DEFAULT_IMPORTANCE.get(chunk_type, 0.5)
+
+
 def estimate_tokens(payload: dict[str, Any]) -> int:
     """Cheap token estimate based on serialised JSON length.
 
@@ -191,6 +224,8 @@ __all__ = [
     "ChunkState",
     "Role",
     "DEFAULT_ROLE",
+    "DEFAULT_IMPORTANCE",
     "infer_role",
+    "infer_importance",
     "estimate_tokens",
 ]

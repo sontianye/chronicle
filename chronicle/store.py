@@ -25,6 +25,7 @@ from .chunk import (
     ChunkType,
     Role,
     estimate_tokens,
+    infer_importance,
     infer_role,
 )
 from .ulid import generate_ulid
@@ -54,6 +55,15 @@ CREATE INDEX IF NOT EXISTS idx_session_turn       ON chunks(session_id, turn);
 CREATE INDEX IF NOT EXISTS idx_session_state_type ON chunks(session_id, state, type);
 CREATE INDEX IF NOT EXISTS idx_parent             ON chunks(parent_id);
 CREATE INDEX IF NOT EXISTS idx_thread             ON chunks(thread_id);
+
+-- FTS5 virtual table — stores chunk id + searchable text content.
+-- We use a normal (non-contentless) FTS5 table so id is a real column
+-- and can be used in JOINs after a MATCH query.
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+    id,
+    text_content,
+    tokenize='unicode61 remove_diacritics 2'
+);
 
 CREATE TABLE IF NOT EXISTS audit_log (
     seq         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -301,7 +311,7 @@ class ContextStore:
             tokens=tokens if tokens is not None else estimate_tokens(payload),
             parent_id=parent_id,
             thread_id=thread_id,
-            importance=importance if importance is not None else 0.5,
+            importance=infer_importance(type, importance),
             source=source,
             metadata=metadata or {},
         )
@@ -557,6 +567,169 @@ class ContextStore:
 
         return _inspect.explain(self, chunk_id)
 
+    def search(
+        self,
+        query: str,
+        *,
+        types: list[ChunkType] | None = None,
+        states: list[ChunkState] | None = None,
+        limit: int = 20,
+    ) -> list[Chunk]:
+        """Full-text search over chunk payload text.
+
+        Uses SQLite FTS5 (unicode61 tokeniser). Returns chunks ordered by
+        relevance (BM25 rank, best first).
+
+        Args:
+            query: FTS5 match expression, e.g. ``"machine learning"`` or
+                ``"machine OR learning"``.
+            types: optional filter by ChunkType.
+            states: optional filter by ChunkState (default: live only).
+            limit: maximum number of results.
+
+        Returns:
+            list[Chunk] ordered by FTS5 BM25 relevance.
+        """
+        if not query or not query.strip():
+            return []
+
+        active_states = states or [ChunkState.LIVE]
+        state_placeholders = ",".join("?" * len(active_states))
+        state_vals = [s.value for s in active_states]
+
+        # FTS5 contentless index — join back to chunks for full row data.
+        # Note: contentless FTS5 only supports MATCH in WHERE; all other filters
+        # must be on the joined chunks table, not on the FTS table itself.
+        sql = f"""
+            SELECT c.*
+            FROM chunks_fts f
+            JOIN chunks c ON c.id = f.id
+            WHERE f.chunks_fts MATCH ?
+              AND c.session_id = ?
+              AND c.state IN ({state_placeholders})
+        """
+        params: list[Any] = [query, self.session_id, *state_vals]
+
+        if types:
+            type_placeholders = ",".join("?" * len(types))
+            sql += f" AND c.type IN ({type_placeholders})"
+            params.extend(t.value for t in types)
+
+        sql += " ORDER BY rank LIMIT ?"
+        params.append(limit)
+
+        rows = self._conn.execute(sql, params).fetchall()
+        return [Chunk.from_row(dict(r)) for r in rows]
+
+    def set_importance(
+        self,
+        chunk_ids: list[str],
+        importance: float,
+        *,
+        reason: str = "",
+        actor: str = "",
+    ) -> int:
+        """Update importance on a set of chunks. Returns count updated.
+
+        importance must be in [0.0, 1.0].
+        Use 1.0 to pin (never drop from render budget).
+        Use 0.0 to mark as expendable.
+        """
+        if not (0.0 <= importance <= 1.0):
+            raise ValueError(f"importance must be in [0.0, 1.0], got {importance}")
+        if not chunk_ids:
+            return 0
+        placeholders = ",".join("?" * len(chunk_ids))
+        with self._tx():
+            self._conn.execute(
+                f"UPDATE chunks SET importance = ? WHERE session_id = ? AND id IN ({placeholders})",
+                (importance, self.session_id, *chunk_ids),
+            )
+            self._audit("set_importance", actor=actor, reason=reason, affected=chunk_ids)
+        return len(chunk_ids)
+
+    def pin(self, chunk_ids: list[str], *, reason: str = "", actor: str = "") -> int:
+        """Set importance = 1.0 on the given chunks (never shed from budget)."""
+        return self.set_importance(chunk_ids, 1.0, reason=reason, actor=actor)
+
+    def metrics(self) -> dict[str, Any]:
+        """Runtime metrics for this session.
+
+        Returns a plain dict suitable for logging or the context_metrics agent tool:
+
+            {
+                "session_id": str,
+                "total_chunks": int,
+                "live_chunks": int,
+                "total_tokens_live": int,
+                "tokens_by_layer": {layer: int},
+                "by_state": {state: int},
+                "by_type": {type: int},
+                "importance_p50": float,
+                "importance_p90": float,
+                "pinned_chunks": int,      # importance == 1.0
+                "folded_groups": int,      # distinct fold markers
+                "current_turn": int,
+            }
+        """
+        from .render import LAYER_NAMES, _LAYER_BY_TYPE  # noqa: I001
+
+        chunks = self.all_chunks()
+        if not chunks:
+            empty_layers = {name: 0 for name in LAYER_NAMES}
+            return {
+                "session_id": self.session_id,
+                "total_chunks": 0,
+                "live_chunks": 0,
+                "total_tokens_live": 0,
+                "tokens_by_layer": empty_layers,
+                "by_state": {},
+                "by_type": {},
+                "importance_p50": 0.0,
+                "importance_p90": 0.0,
+                "pinned_chunks": 0,
+                "folded_groups": 0,
+                "current_turn": 0,
+            }
+
+        live = [c for c in chunks if c.state is ChunkState.LIVE]
+        by_state: dict[str, int] = {}
+        for c in chunks:
+            by_state[c.state.value] = by_state.get(c.state.value, 0) + 1
+
+        by_type: dict[str, int] = {}
+        for c in live:
+            by_type[c.type.value] = by_type.get(c.type.value, 0) + 1
+
+        tokens_by_layer: dict[str, int] = {name: 0 for name in LAYER_NAMES}
+        for c in live:
+            layer = _LAYER_BY_TYPE.get(c.type, "history")
+            tokens_by_layer[layer] = tokens_by_layer.get(layer, 0) + c.tokens
+
+        importances = sorted(c.importance for c in live)
+        n = len(importances)
+        p50 = importances[n // 2] if n else 0.0
+        p90 = importances[int(n * 0.9)] if n else 0.0
+
+        folded_groups = sum(
+            1 for c in chunks if c.type is ChunkType.FOLD_MARKER and c.state is ChunkState.LIVE
+        )
+
+        return {
+            "session_id": self.session_id,
+            "total_chunks": len(chunks),
+            "live_chunks": len(live),
+            "total_tokens_live": sum(c.tokens for c in live),
+            "tokens_by_layer": tokens_by_layer,
+            "by_state": by_state,
+            "by_type": by_type,
+            "importance_p50": round(p50, 3),
+            "importance_p90": round(p90, 3),
+            "pinned_chunks": sum(1 for c in live if c.importance >= 1.0),
+            "folded_groups": folded_groups,
+            "current_turn": max(c.turn for c in chunks),
+        }
+
     def render_anthropic(
         self,
         *,
@@ -624,6 +797,11 @@ class ContextStore:
                 c.source,
                 json.dumps(c.metadata, ensure_ascii=False) if c.metadata else None,
             ),
+        )
+        # Mirror into FTS index.
+        self._conn.execute(
+            "INSERT INTO chunks_fts (id, text_content) VALUES (?,?)",
+            (c.id, _fts_text(c.payload)),
         )
 
     def _update_state(
@@ -752,6 +930,26 @@ class ContextStore:
 
     def __exit__(self, *exc: Any) -> None:
         self.close()
+
+
+def _fts_text(payload: Any) -> str:
+    """Extract searchable text from a chunk payload for FTS5 indexing.
+
+    Recursively collects all string values from the payload dict so that
+    any field name convention works (``text``, ``content``, ``summary``, etc.).
+    """
+    if isinstance(payload, str):
+        return payload
+    if isinstance(payload, dict):
+        parts = []
+        for v in payload.values():
+            t = _fts_text(v)
+            if t:
+                parts.append(t)
+        return " ".join(parts)
+    if isinstance(payload, list):
+        return " ".join(_fts_text(v) for v in payload if isinstance(v, (str, dict, list)))
+    return ""
 
 
 def _now_ms() -> int:

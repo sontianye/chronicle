@@ -122,12 +122,61 @@ def _h_query(store: ContextStore, args: dict[str, Any]) -> dict[str, Any]:
                 "state": c.state.value,
                 "turn": c.turn,
                 "tokens": c.tokens,
+                "importance": c.importance,
                 "preview": _preview(c.payload),
             }
             for c in chunks
         ],
         "count": len(chunks),
     }
+
+
+def _h_search(store: ContextStore, args: dict[str, Any]) -> dict[str, Any]:
+    query = _required_str(args, "query")
+    types_arg = args.get("types")
+    types = [ChunkType(t) for t in types_arg] if types_arg else None
+    states_arg = args.get("states")
+    states = [ChunkState(s) for s in states_arg] if states_arg else None
+    limit = int(args.get("limit", 20))
+    chunks = store.search(query, types=types, states=states, limit=limit)
+    return {
+        "matches": [
+            {
+                "id": c.id,
+                "type": c.type.value,
+                "state": c.state.value,
+                "turn": c.turn,
+                "tokens": c.tokens,
+                "importance": c.importance,
+                "preview": _preview(c.payload),
+            }
+            for c in chunks
+        ],
+        "count": len(chunks),
+        "query": query,
+    }
+
+
+def _h_set_importance(store: ContextStore, args: dict[str, Any]) -> dict[str, Any]:
+    chunk_ids = args.get("chunk_ids")
+    if not isinstance(chunk_ids, list) or not chunk_ids:
+        return {"error": "chunk_ids must be a non-empty array"}
+    importance_val = args.get("importance")
+    if importance_val is None:
+        return {"error": "importance is required"}
+    try:
+        importance = float(importance_val)
+    except (TypeError, ValueError):
+        return {"error": f"importance must be a float, got {importance_val!r}"}
+    reason = str(args.get("reason", ""))
+    updated = store.set_importance(
+        chunk_ids, importance, reason=reason, actor="agent_tool:context_set_importance"
+    )
+    return {"updated": updated, "chunk_ids": chunk_ids, "importance": importance}
+
+
+def _h_metrics(store: ContextStore, args: dict[str, Any]) -> dict[str, Any]:
+    return store.metrics()
 
 
 # -- helpers --------------------------------------------------------------
@@ -159,6 +208,9 @@ _HANDLERS = {
     "context_restore": _h_restore,
     "context_explain": _h_explain,
     "context_query": _h_query,
+    "context_search": _h_search,
+    "context_set_importance": _h_set_importance,
+    "context_metrics": _h_metrics,
 }
 
 
