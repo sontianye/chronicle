@@ -154,7 +154,7 @@ class ContextStore:
 
         # Suppress mirror writes while replaying — events.jsonl is the source.
         original_append_event = store._append_event
-        store._append_event = lambda _event: None  # type: ignore[method-assign]
+        store._append_event = lambda _event: None  # type: ignore[method-assign,assignment]
         try:
             with open(events_path, encoding="utf-8") as f:
                 for raw in f:
