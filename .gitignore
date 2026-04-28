@@ -1,0 +1,72 @@
+# ---- Python ----------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# ---- Distribution / build -------------------------------------------
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ---- uv / venv -------------------------------------------------------
+.venv/
+venv/
+env/
+ENV/
+.uv-cache/
+uv.lock.bak
+
+# ---- Tooling ---------------------------------------------------------
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+.hypothesis/
+
+# ---- IDE / OS --------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ---- Chronicle runtime artifacts ------------------------------------
+# Local SQLite stores and append-log JSONL produced by examples / tests.
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.events.jsonl
+.chronicle/
+
+# ---- Secrets ---------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# ---- Misc ------------------------------------------------------------
+*.log
+node_modules/

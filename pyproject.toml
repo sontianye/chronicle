@@ -1,0 +1,109 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chronicle-context"
+version = "0.1.0"
+description = "SQLite for agent context — a typed, queryable, append-only chunk store for agent working memory."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+authors = [
+    { name = "Tianye Song", email = "songtianye1997@gmail.com" },
+]
+maintainers = [
+    { name = "Tianye Song", email = "songtianye1997@gmail.com" },
+]
+keywords = ["agent", "context", "llm", "anthropic", "openai", "memory", "sqlite", "claude"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# Core ships zero runtime deps — stdlib only.
+dependencies = []
+
+[project.optional-dependencies]
+# Provider SDKs are NOT required by Chronicle itself; install them only if you
+# want to actually call the model with the rendered payload.
+anthropic = ["anthropic>=0.39"]
+openai = ["openai>=1.40"]
+all = ["anthropic>=0.39", "openai>=1.40"]
+
+[project.urls]
+Homepage = "https://github.com/sontianye/chronicle"
+Documentation = "https://github.com/sontianye/chronicle/blob/main/docs/DESIGN.md"
+Source = "https://github.com/sontianye/chronicle"
+Issues = "https://github.com/sontianye/chronicle/issues"
+
+# ---------------------------------------------------------------------------
+# uv configuration
+# ---------------------------------------------------------------------------
+
+[dependency-groups]
+# `uv sync` installs these by default. Use `uv sync --no-dev` to skip.
+dev = [
+    "pytest>=7",
+    "pytest-cov>=4",
+    "ruff>=0.5",
+    "mypy>=1.8",
+]
+
+[tool.uv]
+# Don't fetch unbounded; lock & audit explicitly.
+managed = true
+
+# ---------------------------------------------------------------------------
+# Build
+# ---------------------------------------------------------------------------
+
+[tool.hatch.build.targets.wheel]
+packages = ["chronicle"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/chronicle",
+    "/docs",
+    "/examples",
+    "/tests",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+]
+
+# ---------------------------------------------------------------------------
+# Tooling
+# ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"examples/*.py" = ["E402"]
+"tests/*.py" = ["B011"]
+
+[tool.mypy]
+python_version = "3.9"
+strict = false
+ignore_missing_imports = true
+files = ["chronicle"]
