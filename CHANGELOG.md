@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/) post-1.0.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-04-28
+
+The agentic surface lands. The agent itself can now call inspect / dedup /
+fold / audit / restore / view / explain / query as model-native tools.
+
+### Added
+- `chronicle.tools` package with model-agnostic `ToolDefinition`s.
+- `anthropic_tools()` / `openai_tools()` exporters — drop straight into the
+  `tools=` field of either provider.
+- `run_tool(store, name, arguments)` dispatcher: returns plain
+  JSON-serialisable data, errors come back as `{"error": "..."}` rather
+  than exceptions so an agent loop won't die mid-turn.
+- 8 agent tools: `context_inspect`, `context_view`, `context_audit`,
+  `context_dedup`, `context_fold`, `context_restore`, `context_explain`,
+  `context_query`.
+- `examples/06_agent_tools.py` — simulated agent self-management round trip.
+- Tests covering schemas + dispatch + error paths.
+- JSONL crash-recovery `ContextStore.replay()` (was a v0.1 TODO; landed early).
+- GitHub Actions CI: pytest matrix (Py 3.9/3.11/3.13 × ubuntu/macos),
+  ruff check + format, mypy.
+
 ## [0.1.0] — 2026-04-28
 
 Initial alpha release. The smallest thing that proves the concept.

@@ -26,9 +26,10 @@ from .chunk import (
 from .query import ContextQuery
 from .render import RenderedLayer, render_layers
 from .store import ContextStore
+from .tools import anthropic_tools, openai_tools, run_tool
 from .ulid import generate_ulid
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Chunk",
@@ -40,9 +41,12 @@ __all__ = [
     "DEFAULT_ROLE",
     "RenderedLayer",
     "Role",
+    "anthropic_tools",
     "estimate_tokens",
     "generate_ulid",
     "infer_role",
+    "openai_tools",
     "render_layers",
+    "run_tool",
     "__version__",
 ]
